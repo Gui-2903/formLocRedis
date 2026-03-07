@@ -57,8 +57,7 @@ Se você tiver dúvidas sobre a lógica de geolocalização ou quiser saber mais
 
 > **Interessado no projeto?** Entre em contato para um passo a passo simples ou demonstração em vídeo!
 
-* **GitHub:** [Seu Usuário Aqui]
-* **LinkedIn:** [Seu Nome Aqui]
 
 ---
 *Desenvolvido por Guilherme*
+
