@@ -20,6 +20,7 @@ let lat = null;
 let lng = null;
 let fingerprint = null;
 let uuid = null;
+let Permission = false;
 
 // === Endpoints ===
 const endpoints = {
@@ -68,13 +69,19 @@ function verificarLocalizacao() {
 
       // Simulação para testes (configurada via Redis)
       if (localizacao === "false" || localizacao === false) {
-        lat = -20.738130518152236;
-        lng = -42.023347210022386;
+        //lat = -20.738130518152236;
+        //lng = -42.023347210022386;
+         Permission = true;
+      }else{
+        const dist = haversine(lat, lng, targetLat, targetLng);
+        if (dist <= allowedRadius) {
+          Permission = true;
+        } else {
+          Permission = false;
+        }
       }
 
-      const dist = haversine(lat, lng, targetLat, targetLng);
-
-      if (dist <= allowedRadius) {
+      if (Permission) {
         reiniciarBtn.classList.add('hidden');
         statusEl.textContent = 'Localização confirmada ✅';
         form.classList.remove('hidden');
