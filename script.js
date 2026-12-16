@@ -1,272 +1,210 @@
 // =========================================================
-//  SCRIPT PRINCIPAL - Sistema de Presença / Verificação Local
+//  FormLOC — formulário de presença com geolocalização
 // =========================================================
 
-// === Seleção de elementos DOM ===
-const form = document.getElementById('myForm');
-const statusEl = document.getElementById('status');
-const sub = document.getElementById('sub');
-const reiniciarBtn = document.getElementById('reiniciar');
+const form = document.getElementById("myForm");
+const statusEl = document.getElementById("status");
+const sub = document.getElementById("sub");
+const reiniciarBtn = document.getElementById("reiniciar");
+const demoEl = document.getElementById("demo");
+const submitBtn = form.querySelector('button[type="submit"]');
 
-// === Variáveis globais ===
-let evento;
-let forms;
-let eventoID;
-let targetLat;
-let targetLng;
-let allowedRadius;
-let localizacao;
-let lat = null;
-let lng = null;
-let fingerprint = null;
-let uuid = null;
-let Permission = false;
+let config = null;
+let coords = null; // { lat, lng, distance }
+let deviceIdPromise;
 
-// === Endpoints ===
-const endpoints = {
-  GET: '/api/configsRedis',
-  PUT: '/api/configsRedis'
-};
+// ---------------------------------------------------------
+//  Utilitários
+// ---------------------------------------------------------
+const toRad = (d) => (d * Math.PI) / 180;
 
-// =========================================================
-//  FUNÇÕES UTILITÁRIAS
-// =========================================================
-
-// Converte graus em radianos
-function toRad(deg) {
-  return deg * Math.PI / 180;
-}
-
-// Calcula a distância entre dois pontos geográficos (Haversine)
+// Distância entre dois pontos em metros (fórmula de Haversine)
 function haversine(aLat, aLon, bLat, bLon) {
-  const R = 6371000; // Raio da Terra em metros
+  const R = 6371000;
   const dLat = toRad(bLat - aLat);
   const dLon = toRad(bLon - aLon);
-  const a = Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) *
-    Math.sin(dLon / 2) ** 2;
+  const a =
+    Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// =========================================================
-//  GEOLOCALIZAÇÃO E CONTROLE DE ACESSO
-// =========================================================
+function formatDistance(m) {
+  return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+}
 
-// Verifica localização atual do usuário e compara com o ponto alvo
+function setStatus(text, type = "") {
+  statusEl.textContent = text;
+  statusEl.className = `status ${type}`.trim();
+}
+
+const geofenceOn = () => String(config?.LOCALIZACAO) === "true";
+
+// Identificador do dispositivo: fingerprint do navegador, com UUID salvo como plano B.
+function getDeviceId() {
+  deviceIdPromise ??= (async () => {
+    try {
+      if (window.FingerprintJS) {
+        const fp = await window.FingerprintJS.load();
+        const { visitorId } = await fp.get();
+        if (visitorId) return `fp_${visitorId}`;
+      }
+    } catch (err) {
+      console.warn("Fingerprint indisponível, usando UUID:", err);
+    }
+    let uuid = null;
+    try {
+      uuid = localStorage.getItem("user_uuid");
+      if (!uuid) {
+        uuid = crypto.randomUUID();
+        localStorage.setItem("user_uuid", uuid);
+      }
+    } catch {
+      uuid = crypto.randomUUID();
+    }
+    return `uuid_${uuid}`;
+  })();
+  return deviceIdPromise;
+}
+
+// ---------------------------------------------------------
+//  Geolocalização
+// ---------------------------------------------------------
+function liberarFormulario(ok) {
+  form.classList.toggle("hidden", !ok);
+  reiniciarBtn.classList.toggle("hidden", ok);
+}
+
 function verificarLocalizacao() {
   if (!navigator.geolocation) {
-    statusEl.textContent = 'Seu navegador não suporta geolocalização.';
+    setStatus("Seu navegador não suporta geolocalização.", "error");
     return;
   }
 
-  sub.textContent = evento || '';
-  statusEl.textContent = 'Verificando localização...';
+  setStatus("Verificando sua localização…");
+  liberarFormulario(false);
+  reiniciarBtn.classList.add("hidden");
 
   navigator.geolocation.getCurrentPosition(
-    pos => {
-      lat = pos.coords.latitude;
-      lng = pos.coords.longitude;
+    (pos) => {
+      const { latitude: lat, longitude: lng } = pos.coords;
+      const distance = haversine(lat, lng, config.TARGET_LAT, config.TARGET_LNG);
+      coords = { lat, lng, distance };
+      const dentro = distance <= config.ALLOWED_RADIUS_METERS;
 
-      // Simulação para testes (configurada via Redis)
-      if (localizacao === "false" || localizacao === false) {
-        //lat = -20.738130518152236;
-        //lng = -42.023347210022386;
-         Permission = true;
-      }else{
-        const dist = haversine(lat, lng, targetLat, targetLng);
-        if (dist <= allowedRadius) {
-          Permission = true;
-        } else {
-          Permission = false;
-        }
-      }
-
-      if (Permission) {
-        reiniciarBtn.classList.add('hidden');
-        statusEl.textContent = 'Localização confirmada ✅';
-        form.classList.remove('hidden');
+      if (!geofenceOn()) {
+        setStatus(
+          `Você está a ${formatDistance(distance)} do local (raio: ${formatDistance(config.ALLOWED_RADIUS_METERS)}).`,
+          dentro ? "ok" : ""
+        );
+        liberarFormulario(true);
+      } else if (dentro) {
+        setStatus(`Localização confirmada ✅ (${formatDistance(distance)} do local)`, "ok");
+        liberarFormulario(true);
       } else {
-        statusEl.textContent = 'Você não está no local permitido ❌';
-        form.classList.add('hidden');
-        reiniciarBtn.classList.remove('hidden');
+        setStatus(
+          `Você está a ${formatDistance(distance)} do local — fora do raio permitido ❌`,
+          "error"
+        );
+        liberarFormulario(false);
       }
     },
-    err => {
-      console.error(err);
-      statusEl.textContent = 'Por favor, ative a localização no seu dispositivo.';
-      form.classList.add('hidden');
-      reiniciarBtn.classList.remove('hidden');
+    (err) => {
+      console.warn(err);
+      coords = null;
+      if (!geofenceOn()) {
+        setStatus("Localização não informada — no modo demonstração o envio continua liberado.");
+        liberarFormulario(true);
+        return;
+      }
+      setStatus(
+        err.code === err.PERMISSION_DENIED
+          ? "Permita o acesso à localização para liberar o formulário."
+          : "Não foi possível obter sua localização. Tente novamente.",
+        "error"
+      );
+      liberarFormulario(false);
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
 
-// Reseta estado e recarrega a página
-function resetarEstado() {
-  lat = null;
-  lng = null;
-  location.reload();
-}
-
-// =========================================================
-//  CONTROLE DE EVENTOS / PALESTRAS
-// =========================================================
-
-// Preenche o <select> com as palestras recebidas do servidor
-function adicionarEventos(palestras) {
-  const select = document.getElementById('evento');
-  Object.entries(palestras).forEach(([id, nome]) => {
+// ---------------------------------------------------------
+//  Inicialização
+// ---------------------------------------------------------
+function preencherEventos(palestras) {
+  const select = document.getElementById("evento");
+  for (const [id, nome] of Object.entries(palestras || {})) {
     const option = document.createElement("option");
     option.value = id;
     option.textContent = nome;
     select.appendChild(option);
-  });
+  }
 }
-
-// Armazena o evento selecionado
-function saveEvent() {
-  const select = document.getElementById('evento');
-  eventoID = select.value.trim();
-  evento = select.options[select.selectedIndex].text;
-}
-
-// =========================================================
-//  COMUNICAÇÃO COM SERVIDOR E INICIALIZAÇÃO
-// =========================================================
 
 document.addEventListener("DOMContentLoaded", async () => {
+  getDeviceId();
   try {
-    // Busca configuração no Redis
-    const redisConfig = await fetch(endpoints.GET);
-    if (!redisConfig.ok) throw new Error('Erro ao buscar configuração');
-
-    const redisConfigData = await redisConfig.json();
-
-    // Atribui valores de configuração
-    targetLat = redisConfigData.TARGET_LAT || 0;
-    targetLng = redisConfigData.TARGET_LNG || 0;
-    allowedRadius = redisConfigData.ALLOWED_RADIUS_METERS || 0;
-    evento = redisConfigData.EVENTO || "Evento";
-    forms = redisConfigData.FORMS || "000";
-    eventoID = redisConfigData.ID || 0;
-    palestras = redisConfigData.PALESTRAS || "{}";
-    localizacao = redisConfigData.LOCALIZACAO || "{}";
-
-    // Preenche o select de eventos
-    adicionarEventos(palestras);
-
-    // Inicia verificação de localização
+    const res = await fetch("/api/config");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    config = await res.json();
+    sub.textContent = config.EVENTO || "Registro de presença";
+    preencherEventos(config.PALESTRAS);
+    demoEl.classList.toggle("hidden", geofenceOn());
     verificarLocalizacao();
-
   } catch (err) {
-    console.error("Erro ao buscar nome do evento:", err);
-    statusEl.textContent = 'Erro ao carregar configuração do evento.';
-  }
-
-  // Inicializa FingerprintJS (identificação do usuário)
-  try {
-    const fpPromise = window.FingerprintJS.load();
-    fpPromise.then(fp => fp.get()).then(result => {
-      fingerprint = result.visitorId;
-    });
-  } catch (err) {
-    console.error('Erro ao inicializar FingerprintJS:', err);
-    fingerprint = null; // fallback: usa apenas UUID
-  }
-
-  // Recupera ou cria UUID persistente
-  uuid = localStorage.getItem('user_uuid');
-  if (!uuid) {
-    uuid = crypto.randomUUID ? crypto.randomUUID() : uuidv4();
-    localStorage.setItem('user_uuid', uuid);
+    console.error("Erro ao carregar configuração:", err);
+    setStatus("Não foi possível carregar o evento. Tente novamente em instantes.", "error");
+    reiniciarBtn.classList.remove("hidden");
   }
 });
 
-// =========================================================
-//  ENVIO DO FORMULÁRIO
-// =========================================================
-
-form.addEventListener('submit', async (e) => {
+// ---------------------------------------------------------
+//  Envio
+// ---------------------------------------------------------
+form.addEventListener("submit", async (e) => {
   e.preventDefault();
-
-  const nome = document.getElementById('nome').value.trim();
-  const email = document.getElementById('email').value.trim();
-  const curso = document.getElementById('curso').value.trim();
-  const periodo = document.getElementById('periodo').value.trim();
-
-  if (!email || !nome) {
-    alert('Nome e email obrigatórios');
-    return;
-  }
-
-  // Salva o evento selecionado
-  saveEvent();
-  statusEl.textContent = 'Verificando se já respondeu...';
-
-  try {
-    // Verifica se o usuário já respondeu anteriormente
-    const check = await fetch(`/api/has-responded?eventoID=${encodeURIComponent(eventoID)}&primaryId=${encodeURIComponent(fingerprint || uuid)}`);
-    const cj = await check.json();
-
-    if (check.ok && cj.responded) {
-      form.classList.add('hidden');
-      statusEl.textContent = 'Você já respondeu!';
-      reiniciarBtn.classList.remove('hidden');
-      return;
-    }
-  } catch (err) {
-    console.warn('Não foi possível checar status (continuaremos):', err);
-  }
-
-  // Monta dados para envio
-  const data = {
-    primaryId: fingerprint || uuid,
-    uuid: uuid + "_" + eventoID,
-    fingerprint: fingerprint,
-    ID: eventoID,
-    evento: evento,
-    forms: forms,
-    nome,
-    email,
-    curso,
-    periodo
+  const select = document.getElementById("evento");
+  const payload = {
+    primaryId: await getDeviceId(),
+    ID: select.value,
+    nome: document.getElementById("nome").value.trim(),
+    email: document.getElementById("email").value.trim(),
+    curso: document.getElementById("curso").value,
+    periodo: document.getElementById("periodo").value,
+    lat: coords?.lat,
+    lng: coords?.lng,
   };
 
-  // Envia formulário para o servidor
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Enviando…";
   try {
-    const resp = await fetch('/api/submit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
+    const resp = await fetch("/api/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     });
-
-
-    const j = await resp.json();
+    const j = await resp.json().catch(() => ({}));
 
     if (resp.ok) {
-      statusEl.textContent = 'Formulário enviado com sucesso! ✅';
+      setStatus(`Presença registrada em “${select.options[select.selectedIndex].text}” ✅`, "ok");
       form.reset();
-      form.classList.add('hidden');
-      reiniciarBtn.classList.remove('hidden');
+      liberarFormulario(false);
     } else if (resp.status === 409) {
-      statusEl.textContent = 'Você já enviou sua resposta (servidor) ✅';
-      form.classList.add('hidden');
-      reiniciarBtn.classList.remove('hidden');
+      setStatus("Este dispositivo já registrou presença neste evento ✅", "ok");
+      liberarFormulario(false);
     } else {
-      statusEl.textContent = 'Erro ao enviar: ' + (j.error || resp.status);
+      setStatus(j.error || `Erro ao enviar (${resp.status}).`, "error");
     }
-
   } catch (err) {
     console.error(err);
-    statusEl.textContent = 'Erro de comunicação com o servidor.';
+    setStatus("Erro de comunicação com o servidor.", "error");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Enviar";
   }
 });
 
-// =========================================================
-//  REINÍCIO MANUAL (BOTÃO)
-// =========================================================
-
-reiniciarBtn.addEventListener('click', () => {
-  resetarEstado();
-  verificarLocalizacao();
+reiniciarBtn.addEventListener("click", () => {
+  if (config) verificarLocalizacao();
+  else location.reload();
 });

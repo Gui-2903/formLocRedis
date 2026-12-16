@@ -170,3 +170,73 @@ option:checked {
 
 
 
+
+/* ===== v3: estados, modo demonstração e acessibilidade ===== */
+input,
+select {
+  font-size: 16px; /* evita zoom automático no iPhone */
+}
+
+form label {
+  margin-bottom: -0.6rem;
+}
+
+input:focus {
+  outline: none;
+  border-color: #0382d6;
+  box-shadow: 0 0 0 3px rgba(3, 102, 214, 0.2);
+}
+
+.status.ok {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.status.error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.demo {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #78350f;
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.demo.hidden,
+.btn-reiniciar.hidden {
+  display: none;
+}
+
+.btn-reiniciar {
+  margin-bottom: 1rem;
+}
+
+.buttonSubmit:disabled {
+  opacity: 0.7;
+  cursor: wait;
+  transform: none;
+}
+
+.footer-note {
+  margin-top: 1.25rem;
+  font-size: 0.8rem;
+  color: #6b7280;
+}
+
+.footer-note a {
+  color: #0369a1;
+}
+
+@media (max-width: 420px) {
+  .card {
+    padding: 1.4rem;
+  }
+}

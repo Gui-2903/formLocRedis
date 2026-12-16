@@ -1,12 +1,10 @@
 
-//fallback TEM QUE BUSCAR NO REDIS 
 let fallback = null;
 let current = null; // objeto corrente
 
-//trocar end points
 const endpoints = {
-  GET: '/api/configsRedis',
-  PUT: '/api/configsRedis'
+  GET: '/api/config',
+  PUT: '/api/config'
 };
 
 // elementos
@@ -60,24 +58,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn("Elemento #card não encontrado. A tela não será borrada.");
   }
 
-  // 2. Verifica auth local (Sua lógica está perfeita)
-  const auth = sessionStorage.getItem('auth');
-  const expiry = sessionStorage.getItem('auth_expiry');
-
-  if (!auth || !expiry || Date.now() > parseInt(expiry)) {
-    sessionStorage.removeItem('auth');
-    sessionStorage.removeItem('auth_expiry');
-    window.location.href = '/adm/index.html';
-    return;
-  }
-
-  // 3. Verificação real no backend
+  // 2. Verificação da sessão no backend (cookie HttpOnly)
   try {
     const res = await fetch('/api/check-auth', { credentials: 'include' });
     
     if (!res.ok) {
-      sessionStorage.removeItem('auth');
-      sessionStorage.removeItem('auth_expiry');
       window.location.href = '/adm/index.html';
       return;
     }
@@ -94,10 +79,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch (err) {
     console.error('Erro ao verificar sessão:', err);
     window.location.href = '/adm/index.html';
+    return;
   }
 
-
   loadFromServer();
+  loadResponses();
 
   // ✅ ADICIONE OS LISTENERS DO MAPA AQUI ✅
   btnOpenMapPicker.addEventListener('click', openMapModal);
@@ -133,7 +119,7 @@ async function loadFromServer() {
     setStatus('Não foi possível carregar do servidor → usando fallback local.', 'danger');
   }
   renderUIFromCurrent();
-  comparePreviewWithRedis();
+  comparePreviewWithSaved();
 }
 
 function setStatus(text, type) {
@@ -249,8 +235,8 @@ document.getElementById('btnSave').addEventListener('click', async (ev) => {
   const payload = {
     ALLOWED_RADIUS_METERS: allowedRadius,
     EVENTO: evento,
-    FORMS: forms.value.trim() || "000",
-    LOCALIZACAO: current.LOCALIZACAO || "---",
+    FORMS: forms.value.trim(),
+    LOCALIZACAO: String(current.LOCALIZACAO) === 'true' ? 'true' : 'false',
     PALESTRAS: current.PALESTRAS || {},
     TARGET_LAT: lat,
     TARGET_LNG: lng
@@ -261,19 +247,24 @@ document.getElementById('btnSave').addEventListener('click', async (ev) => {
     const res = await fetch(endpoints.PUT, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
+      credentials: 'include',
       body: JSON.stringify(payload)
     });
-    if (!res.ok) throw new Error('Resposta não ok: ' + res.status);
+    if (res.status === 401) { window.location.href = '/adm/index.html'; return; }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || ('Resposta não ok: ' + res.status));
+    }
     const data = await res.json().catch(() => null);
     setStatus('Salvo com sucesso.', 'success');
     current = data || payload;
     fallback = JSON.parse(JSON.stringify(current));
     renderUIFromCurrent();
-    comparePreviewWithRedis();
+    comparePreviewWithSaved();
 
   } catch (err) {
     console.error(err);
-    setStatus('Erro ao salvar — ver console.', 'danger');
+    setStatus('Erro ao salvar: ' + err.message, 'danger');
     if (confirm('Erro ao salvar. Deseja copiar o JSON?')) {
       await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
       alert('JSON copiado.');
@@ -287,7 +278,7 @@ function updatePreview() {
     TARGET_LAT: Number(targetLatEl.value || current?.TARGET_LAT || 0),
     TARGET_LNG: Number(targetLngEl.value || current?.TARGET_LNG || 0),
     LOCALIZACAO: current.LOCALIZACAO || '',
-    FORMS: forms.value ||current?.FORMS || '000',
+    FORMS: forms.value || current?.FORMS || '',
     EVENTO: eventoEl.value || current?.EVENTO || '',
     PALESTRAS: current?.PALESTRAS || {}
   };
@@ -374,20 +365,12 @@ function highlightChangedFields(differences) {
   updatePreview();
   });
 }
-// Função para verificar alterações no Redis
-async function comparePreviewWithRedis() {
+// Compara o que está na tela com o que está salvo no banco
+async function comparePreviewWithSaved() {
   try {
     // Pega o JSON atual mostrado no <pre>
     const localPreviewText = jsonPreview.textContent.trim();
     const localData = JSON.parse(localPreviewText);
-
-    // Busca o JSON atual do Redis
-   // const res = await fetch(endpoints.GET);
-    //if (!res.ok) throw new Error('Erro ao buscar config do Redis');
-    //const redisData = await res.json();
-
-    // Remove camadas extras ($ ou [0]) se existirem
-    //const redisClean = Array.isArray(redisData) ? redisData[0] : redisData;
 
     // Compara
     console.log("Comparando 'fallback' (original):", fallback, "com 'localData' (editado):", localData);
@@ -395,17 +378,17 @@ async function comparePreviewWithRedis() {
     console.log("Diferenças entre preview e Original:", differences);
 
     if (differences.length === 0) {
-      setStatus('✅ Nenhuma diferença entre o que está na tela e o Redis.', 'success');
+      setStatus('✅ Nenhuma diferença entre a tela e o banco de dados.', 'success');
       highlightChangedFields(false); // Remove destaques
       
     } else {
-      setStatus(`⚠️ ${differences.length} diferenças detectadas em relação ao Redis.`, 'danger');
+      setStatus(`⚠️ ${differences.length} alteração(ões) ainda não salvas.`, 'danger');
       highlightChangedFields(differences);
     }
 
   } catch (err) {
-    console.error('Erro ao comparar preview com Redis:', err);
-    setStatus('Erro ao comparar dados com o Redis.', 'danger');
+    console.error('Erro ao comparar alterações:', err);
+    setStatus('Erro ao comparar dados com o banco.', 'danger');
   }
 }
 const debounce = (func, delay) => {
@@ -415,11 +398,11 @@ const debounce = (func, delay) => {
     timeoutId = setTimeout(() => func.apply(this, args), delay);
   };
 };
-const debouncedCompare = debounce(comparePreviewWithRedis, 500);
+const debouncedCompare = debounce(comparePreviewWithSaved, 500);
 function configurarMonitoramento(elementoAlvo) {
   if(elementoAlvo === false){
     console.log("Monitoramento desativado");
-    comparePreviewWithRedis();
+    comparePreviewWithSaved();
   }else{
     
     elementoAlvo.addEventListener('click', debouncedCompare);
@@ -588,4 +571,84 @@ function confirmMapSelection() {
   closeMapModal();
 }
 
-loadFromServer();
+// ======== RESPOSTAS (presenças registradas) ========
+const respostasBody = document.getElementById('respostasBody');
+const respostasResumo = document.getElementById('respostasResumo');
+const filtroEvento = document.getElementById('filtroEvento');
+
+async function loadResponses() {
+  const evento = filtroEvento.value;
+  respostasResumo.textContent = 'Carregando…';
+  try {
+    const res = await fetch('/api/responses?evento=' + encodeURIComponent(evento), { credentials: 'include' });
+    if (res.status === 401) { window.location.href = '/adm/index.html'; return; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+
+    // Atualiza as opções do filtro mantendo a seleção
+    const selected = filtroEvento.value;
+    filtroEvento.length = 1;
+    for (const e of data.porEvento) {
+      const opt = document.createElement('option');
+      opt.value = e.evento_id;
+      opt.textContent = `${e.evento_nome} (${e.total})`;
+      filtroEvento.appendChild(opt);
+    }
+    filtroEvento.value = selected;
+
+    respostasResumo.textContent = `${data.total} presença(s) registrada(s)`;
+    respostasBody.replaceChildren();
+    if (data.respostas.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 6;
+      td.className = 'muted';
+      td.textContent = 'Nenhuma presença registrada ainda.';
+      tr.appendChild(td);
+      respostasBody.appendChild(tr);
+      return;
+    }
+    for (const r of data.respostas) {
+      const tr = document.createElement('tr');
+      const cells = [
+        new Date(r.criado_em).toLocaleString('pt-BR'),
+        r.evento_nome,
+        r.nome,
+        r.email,
+        [r.curso, r.periodo].filter(Boolean).join(' · '),
+        r.distancia_m == null ? '—' : (r.distancia_m < 1000 ? r.distancia_m + ' m' : (r.distancia_m / 1000).toFixed(1) + ' km'),
+      ];
+      for (const c of cells) {
+        const td = document.createElement('td');
+        td.textContent = c; // textContent evita XSS com dados digitados pelos usuários
+        tr.appendChild(td);
+      }
+      const tdAcao = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'smallBtn danger';
+      del.textContent = 'Excluir';
+      del.addEventListener('click', async () => {
+        if (!confirm(`Excluir a presença de ${r.nome}?`)) return;
+        await fetch('/api/responses?id=' + r.id, { method: 'DELETE', credentials: 'include' });
+        loadResponses();
+      });
+      tdAcao.appendChild(del);
+      tr.appendChild(tdAcao);
+      respostasBody.appendChild(tr);
+    }
+  } catch (err) {
+    console.error(err);
+    respostasResumo.textContent = 'Erro ao carregar presenças.';
+  }
+}
+
+filtroEvento.addEventListener('change', loadResponses);
+document.getElementById('btnRespostasReload').addEventListener('click', loadResponses);
+document.getElementById('btnRespostasCsv').addEventListener('click', () => {
+  window.location.href = '/api/responses?format=csv&evento=' + encodeURIComponent(filtroEvento.value);
+});
+document.getElementById('btnLogout').addEventListener('click', async () => {
+  await fetch('/api/login', { method: 'DELETE', credentials: 'include' });
+  window.location.href = '/adm/index.html';
+});

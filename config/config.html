@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Admin — Configuração do Evento</title>
+  <title>FormLOC — Painel administrativo</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="stylesheet" href="/config/config.css" />
 
@@ -13,8 +13,11 @@
 <body>
   <main>
     <div class="card" id="card">
-      <h1>Admin — Configurações (Redis)</h1>
-      <p class="sub">Edite os valores do banco e salve.</p>
+      <div class="admin-head">
+        <h1>Painel do evento</h1>
+        <button id="btnLogout" type="button" class="smallBtn">Sair</button>
+      </div>
+      <p class="sub">Configure o local, o raio e as palestras. Os dados ficam salvos no PostgreSQL.</p>
 
       <div class="top-actions">
         <button id="btnReload" class="smallBtn">Recarregar do servidor</button>
@@ -24,7 +27,7 @@
           <input id="fileImport" type="file" accept=".json,application/json" style="display:none" />
         </label>
         <div class="toggle-container">
-          <label for="toggleMonitor" class="toggle-label">localização:</label>
+          <label for="toggleMonitor" class="toggle-label" title="Desligado = modo demonstração (formulário abre de qualquer lugar)">Exigir localização:</label>
           <label class="toggle-switch">
             <input type="checkbox" id="toggleMonitor" checked>
             <span class="slider round"></span>
@@ -46,8 +49,8 @@
             </label>
           </div>
           <div>
-            <label class="required">FORMS
-              <input id="forms" name="FORMS" type="text" required />
+            <label>GOOGLE FORMS (opcional)
+              <input id="forms" name="FORMS" type="text" placeholder="ID do formulário — também envia as respostas para lá" />
             </label>
           </div>
 
@@ -99,11 +102,27 @@
 
       <hr class="divider" />
 
-      <div class="muted">Observações do backend:</div>
-      <ul class="muted">
-        <li>GET /api/config retorna o objeto JSON atual.</li>
-        <li>PUT /api/config recebe o objeto JSON completo no corpo e persiste no Redis.</li>
-      </ul>
+      <section class="respostas">
+        <div class="respostas-head">
+          <h2>Presenças registradas</h2>
+          <div class="respostas-actions">
+            <select id="filtroEvento" aria-label="Filtrar por evento">
+              <option value="">Todos os eventos</option>
+            </select>
+            <button id="btnRespostasReload" type="button" class="smallBtn">Atualizar</button>
+            <button id="btnRespostasCsv" type="button" class="smallBtn">Exportar CSV</button>
+          </div>
+        </div>
+        <p id="respostasResumo" class="muted"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Data</th><th>Evento</th><th>Nome</th><th>E-mail</th><th>Curso</th><th>Distância</th><th></th></tr>
+            </thead>
+            <tbody id="respostasBody"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </main>
 

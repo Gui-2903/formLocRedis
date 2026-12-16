@@ -3,60 +3,76 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Registro de Participação</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="description" content="Registro de presença em eventos com validação por geolocalização." />
+  <title>FormLOC — Registro de Presença</title>
+  <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
   <main>
     <div class="card">
       <h1>Registro de Presença</h1>
-      <p class="sub" id="sub">Confirme sua localização para liberar o formulário</p>
-      <div id="status" class="status">Verificando localização...</div>
-      <button type="button" id="reiniciar" class="btn-reiniciar">
-        REINICIAR LOCALIZAÇÃO
-      </button>
+      <p class="sub" id="sub">Carregando evento…</p>
 
+      <p id="demo" class="demo hidden">
+        <strong>Modo demonstração:</strong> a validação de local está desligada para que você possa
+        testar de qualquer lugar. A distância até o evento continua sendo calculada.
+      </p>
+
+      <div id="status" class="status" role="status" aria-live="polite">Verificando localização…</div>
+      <button type="button" id="reiniciar" class="btn-reiniciar hidden">Tentar novamente</button>
 
       <form id="myForm" class="hidden">
         <label for="evento" class="required">Evento</label>
-          <select id="evento" name="evento" required>
-            <option value="" disabled selected>Selecione o evento</option>
-          </select>
-        <label class="required">Nome
-          <input id="nome" name="nome" required >
-        </label>
-        <label class="required">Email
-          <input id="email" name="email" type="email" required>
-        </label>
-    
+        <select id="evento" name="evento" required>
+          <option value="" disabled selected>Selecione o evento</option>
+        </select>
+
+        <label for="nome" class="required">Nome</label>
+        <input id="nome" name="nome" autocomplete="name" maxlength="120" required />
+
+        <label for="email" class="required">E-mail</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="160" required />
+
         <label for="curso" class="required">Curso</label>
-          <select id="curso" name="curso" required>
-            <option value="" disabled selected>Selecione o curso</option>
-            <option value="Administração">Administração</option>
-            <option value="Ciências biológicas">Ciências biológicas</option>
-            <option value="Geografia">Geografia</option>
-            <option value="História">História</option>
-            <option value="Letra">Letra</option>
-            <option value="Matemática">Matemática</option>
-            <option value="Pedagogia">Pedagogia</option>
-            <option value="Serviço Social">Serviço Social</option>
-            <option value="Sistema de Informaçao">Sistema de Informaçao</option>
-          </select>
-          
+        <select id="curso" name="curso" required>
+          <option value="" disabled selected>Selecione o curso</option>
+          <option>Administração</option>
+          <option>Ciências Biológicas</option>
+          <option>Geografia</option>
+          <option>História</option>
+          <option>Letras</option>
+          <option>Matemática</option>
+          <option>Pedagogia</option>
+          <option>Serviço Social</option>
+          <option>Sistemas de Informação</option>
+          <option>Outro / Visitante</option>
+        </select>
+
         <label for="periodo" class="required">Período</label>
-          <select id="periodo" name="periodo" required>
-            <option value="" disabled selected>Selecione o período</option>
-            <option value="2º período">2º período</option>
-            <option value="4º período">4º período</option>
-            <option value="6º período">6º período</option>
-            <option value="8º período">8º período</option>
-          </select>
+        <select id="periodo" name="periodo" required>
+          <option value="" disabled selected>Selecione o período</option>
+          <option>1º período</option>
+          <option>2º período</option>
+          <option>3º período</option>
+          <option>4º período</option>
+          <option>5º período</option>
+          <option>6º período</option>
+          <option>7º período</option>
+          <option>8º período</option>
+          <option>Não se aplica</option>
+        </select>
+
         <button type="submit" class="buttonSubmit">Enviar</button>
       </form>
+
+      <p class="footer-note">
+        Projeto de <a href="https://guilhermefer.vercel.app" target="_blank" rel="noreferrer">Guilherme Ferreira</a> ·
+        <a href="https://github.com/Gui-2903/formLocRedis" target="_blank" rel="noreferrer">código</a>
+      </p>
     </div>
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
-  <script src="script.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3.4.2/dist/fp.min.js"></script>
+  <script src="/script.js"></script>
 </body>
 </html>
