@@ -1,52 +1,46 @@
-// adm/admin.js
-document.addEventListener('DOMContentLoaded', () => {
-  const form = document.getElementById('loginForm');
-  const usuarioInput = document.getElementById('usuario');
-  const senhaInput = document.getElementById('senha');
-  const mensagemErro = document.getElementById('mensagem-erro');
+// adm/admin.js — login do painel administrativo
+document.addEventListener("DOMContentLoaded", async () => {
+  const form = document.getElementById("loginForm");
+  const mensagemErro = document.getElementById("mensagem-erro");
   const btn = form.querySelector('button[type="submit"]');
 
-  form.addEventListener('submit', async (e) => {
+  // Já está logado? Vai direto para o painel.
+  try {
+    const r = await fetch("/api/check-auth", { credentials: "include" });
+    if (r.ok) {
+      window.location.replace("/config/config.html");
+      return;
+    }
+  } catch {
+    /* segue para o login */
+  }
+
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    mensagemErro.textContent = '';
+    mensagemErro.textContent = "";
     btn.disabled = true;
     const originalText = btn.textContent;
-    btn.textContent = 'Carregando...';
-
-    const usuario = usuarioInput.value.trim();
-    const senha = senhaInput.value.trim();
-    console.log('Tentando login com', usuario, senha);
+    btn.textContent = "Entrando…";
 
     try {
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include', // importante para receber cookies HttpOnly
-        body: JSON.stringify({ usuario, senha })
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          usuario: document.getElementById("usuario").value.trim(),
+          senha: document.getElementById("senha").value,
+        }),
       });
-
       if (res.ok) {
-        // login bem-sucedido -> redireciona para config
-        const confingExpired = await fetch('/api/config');
-        if (!confingExpired.ok) throw new Error('Erro ao buscar config');
-        const expiredData = await confingExpired.json();
-        console.log("expiredData:", expiredData);
-
-        const expiresIn = expiredData.expiresIn; // mesmo valor do backend (ou pegue do backend se quiser)
-        const expiryTime = Date.now() + expiresIn * 1000;
-
-        sessionStorage.setItem('auth', 'ok');
-        sessionStorage.setItem('auth_expiry', expiryTime);
-
-        window.location.href = '/config/config.html';
-
-      } else {
-        const data = await res.json().catch(()=>({ error: 'Erro no servidor' }));
-        mensagemErro.textContent = data.error || 'Usuário ou senha inválidos.';
+        window.location.href = "/config/config.html";
+        return;
       }
+      const data = await res.json().catch(() => ({}));
+      mensagemErro.textContent = data.error || "Usuário ou senha inválidos.";
     } catch (err) {
-      mensagemErro.textContent = 'Erro de conexão.';
       console.error(err);
+      mensagemErro.textContent = "Erro de conexão.";
     } finally {
       btn.disabled = false;
       btn.textContent = originalText;

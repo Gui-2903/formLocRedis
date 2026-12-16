@@ -459,3 +459,70 @@ input:checked + .slider:before {
 .leaflet-container {
   z-index: 1; 
 }
+
+/* ===== v3: cabeçalho, logout e tabela de presenças ===== */
+.admin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.respostas h2 {
+  font-size: 1.15rem;
+  color: #111;
+}
+
+.respostas-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.respostas-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.respostas-actions select {
+  width: auto;
+  min-width: 180px;
+  margin: 0;
+  padding: 0.45rem 2.2rem 0.45rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  text-align: left;
+}
+
+.table-wrap th,
+.table-wrap td {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid #f0f0f0;
+  white-space: nowrap;
+}
+
+.table-wrap th {
+  background: #f8fafc;
+  font-weight: 600;
+  color: #374151;
+}
+
+.table-wrap tr:last-child td {
+  border-bottom: none;
+}
