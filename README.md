@@ -67,4 +67,4 @@ Variáveis de ambiente do projeto:
 As tabelas são criadas automaticamente na primeira requisição.
 
 ---
-Desenvolvido por [Guilherme Ferreira de Sousa](https://guilhermefer.vercel.app)
+Desenvolvido por [Guilherme Ferreira Sousa](https://guilhermefer.vercel.app)
